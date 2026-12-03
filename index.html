@@ -9,7 +9,8 @@
             margin: 0; overflow: hidden; background-color: #000; 
             font-family: 'Helvetica Neue', Arial, sans-serif; 
             display: flex; justify-content: center; align-items: center; 
-            height: 100vh; user-select: none;
+            height: 100vh; height: 100dvh; user-select: none;
+            -webkit-tap-highlight-color: transparent;
         }
 
         /* 4:3 容器 */
@@ -21,7 +22,7 @@
             border-radius: 4px;
         }
 
-        #canvas-container { width: 100%; height: 100%; display: block; }
+        #canvas-container { width: 100%; height: 100%; display: block; touch-action: none; }
         
         /* 摄像头窗口 */
         #video-container {
@@ -30,8 +31,11 @@
             transform: scaleX(-1); /* 镜像翻转 */
             box-shadow: 0 4px 20px rgba(0,0,0,0.6);
             background: rgba(0,0,0,0.8);
+            opacity: 0; /* 未开启摄像头时隐藏 */
+            pointer-events: none;
             transition: opacity 0.5s ease;
         }
+        body.camera-on #video-container { opacity: 1; }
         #input-video { 
             width: 100%; height: 100%; object-fit: cover; opacity: 0.5; 
             position: absolute; top: 0; left: 0;
@@ -64,16 +68,36 @@
         .status-dot { width: 8px; height: 8px; border-radius: 50%; background: #555; display: inline-block;}
 
         /* 按钮 */
+        .btn-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
         #upload-btn {
             pointer-events: auto; 
             background: rgba(255,255,255,0.1); 
             border: 1px solid rgba(255,255,255,0.2);
             color: #fff; padding: 12px 28px; cursor: pointer; text-transform: uppercase;
-            font-size: 0.75rem; margin-top: 25px; transition: all 0.3s ease; 
+            font-size: 0.75rem; margin-top: 14px; transition: all 0.3s ease; 
             letter-spacing: 2px; border-radius: 30px;
         }
         #upload-btn:hover { background: #fff; color: #000; box-shadow: 0 0 25px rgba(255,255,255,0.4); }
         #file-input { display: none; }
+
+        /* 摄像头按钮：手机上的用户手势里请求权限，PC 同样可用 */
+        #camera-btn {
+            pointer-events: auto;
+            display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+            background: linear-gradient(135deg, #d4af37, #f6e27a);
+            color: #1a1400; border: 1px solid #f6e27a;
+            padding: 12px 24px; cursor: pointer; text-transform: uppercase;
+            font-size: 0.75rem; font-weight: 600; margin-top: 14px; transition: all 0.3s ease;
+            letter-spacing: 2px; border-radius: 30px;
+            box-shadow: 0 4px 18px rgba(212,175,55,0.3);
+        }
+        #camera-btn:hover { filter: brightness(1.12); box-shadow: 0 0 26px rgba(212,175,55,0.6); }
+        #camera-btn:disabled { opacity: 0.6; cursor: wait; }
+        #camera-btn.is-on {
+            background: rgba(0,0,0,0.35); color: #d4af37;
+            border-color: rgba(212,175,55,0.5); box-shadow: none;
+        }
+        #camera-btn svg { width: 15px; height: 15px; flex: none; }
         
         #loading {
             position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
@@ -91,6 +115,32 @@
             backdrop-filter: blur(4px);
         }
         #fullscreen-btn:hover { background: #d4af37; color: #000; border-color: #d4af37; }
+
+        /* 手机 / 小屏适配 */
+        @media (max-width: 768px), (max-height: 500px) {
+            #ui-layer {
+                top: max(10px, env(safe-area-inset-top));
+                left: max(10px, env(safe-area-inset-left));
+                right: max(10px, env(safe-area-inset-right));
+            }
+            h1 { font-size: 1.15rem; letter-spacing: 3px; margin-bottom: 8px; }
+            .instructions {
+                font-size: 0.62rem; line-height: 1.5; padding: 9px 11px;
+                max-width: calc(100% - 104px);
+            }
+            #status-text { font-size: 0.78rem; margin-bottom: 8px; }
+            #camera-btn, #upload-btn {
+                padding: 9px 14px; font-size: 0.62rem; letter-spacing: 1px; margin-top: 10px;
+            }
+            .btn-row { gap: 8px; }
+            #video-container { top: 10px; right: 10px; width: 84px; height: 63px; border-radius: 8px; }
+            #fullscreen-btn {
+                bottom: max(10px, env(safe-area-inset-bottom));
+                right: max(10px, env(safe-area-inset-right));
+                width: 36px; height: 36px; font-size: 1rem;
+            }
+            #loading { font-size: 0.8rem; letter-spacing: 2px; }
+        }
 
         /* 隐藏 UI 状态 */
         .hide-ui #ui-layer, 
@@ -129,9 +179,16 @@
                 • <span class="highlight">握拳</span> : 聚合圣诞树<br/>
                 • <span class="highlight">张手</span> : 星云散开<br/>
                 • <span class="highlight">挥动</span> : 旋转视图 (仅散开时)<br/>
-                • <span class="highlight">捏合</span> : 抓取照片 (需上传)
+                • <span class="highlight">捏合</span> : 抓取照片 (需上传)<br/>
+                • <span class="highlight">点击按钮</span> : 开启摄像头手势控制
             </div>
-            <button id="upload-btn" onclick="document.getElementById('file-input').click()">上传纪念照片</button>
+            <div class="btn-row">
+                <button id="camera-btn" type="button">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                    <span id="camera-btn-label">开启摄像头</span>
+                </button>
+                <button id="upload-btn" type="button" onclick="document.getElementById('file-input').click()">上传纪念照片</button>
+            </div>
             <input type="file" id="file-input" multiple accept="image/*">
         </div>
         <div id="loading">CRAFTING MAGIC...</div>
@@ -146,12 +203,16 @@
         import { FilesetResolver, HandLandmarker } from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.0';
 
         // --- 全局配置 ---
+        // 手机端自动降低粒子密度，保证帧率
+        const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+        const PERF = isMobile ? 0.55 : 1;
+
         const CONFIG = {
-            goldCount: 500,     
-            silverCount: 500,   
-            gemCount: 300,      
-            emeraldCount: 300,  
-            dustCount: 1000,    
+            goldCount: Math.round(500 * PERF),
+            silverCount: Math.round(500 * PERF),
+            gemCount: Math.round(300 * PERF),
+            emeraldCount: Math.round(300 * PERF),
+            dustCount: Math.round(1000 * PERF),
             treeHeight: 75,
             maxRadius: 30,
             camDistance: 110,
@@ -210,7 +271,7 @@
 
             renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance", stencil: false });
             renderer.setSize(wrapper.clientWidth, wrapper.clientHeight);
-            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5)); // 限制DPR以优化性能
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobile ? 1.2 : 1.5)); // 限制DPR以优化性能
             renderer.toneMapping = THREE.ACESFilmicToneMapping;
             renderer.toneMappingExposure = 1.1;
             container.appendChild(renderer.domElement);
@@ -562,39 +623,151 @@
             });
         }
 
-        // --- 交互系统 (MediaPipe) ---
-        async function setupMediaPipe() {
+        // --- 交互系统：摄像头 + MediaPipe（点击按钮后启动）---
+        let handLandmarker = null;
+        let cameraStream = null;
+        let predictionRunning = false;
+
+        function setCameraLabel(text, isOn = false) {
+            document.getElementById('camera-btn-label').textContent = text;
+            document.getElementById('camera-btn').classList.toggle('is-on', isOn);
+        }
+
+        const WASM_LOCAL = "./mediapipe";
+        const WASM_CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.0/wasm";
+        const MODEL_LOCAL = "./mediapipe/hand_landmarker.task";
+        const MODEL_CDN = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
+
+        async function loadHandLandmarker() {
+            // file:// 下浏览器禁止 fetch 本地文件，只能走 CDN；其余情况本地优先（快得多）
+            const preferLocal = location.protocol !== "file:";
+            const wasmList = preferLocal ? [WASM_LOCAL, WASM_CDN] : [WASM_CDN];
+            const modelList = preferLocal ? [MODEL_LOCAL, MODEL_CDN] : [MODEL_CDN];
+
+            let vision = null;
+            for (const wasm of wasmList) {
+                try {
+                    vision = await FilesetResolver.forVisionTasks(wasm);
+                    break;
+                } catch (e) {
+                    console.warn("WASM 加载失败:", wasm, e);
+                }
+            }
+            if (!vision) throw new Error("WASM 运行时加载失败");
+
+            // GPU 优先，失败回退 CPU；每种后端都先试本地模型再试 CDN
+            const errors = [];
+            for (const delegate of ["GPU", "CPU"]) {
+                for (const modelAssetPath of modelList) {
+                    try {
+                        return await HandLandmarker.createFromOptions(vision, {
+                            baseOptions: { modelAssetPath, delegate },
+                            runningMode: "VIDEO", numHands: 1
+                        });
+                    } catch (e) {
+                        console.warn(`模型加载失败 (${delegate}, ${modelAssetPath}):`, e);
+                        errors.push(e);
+                    }
+                }
+            }
+            throw errors[errors.length - 1] || new Error("手势模型加载失败");
+        }
+
+        async function startCamera() {
+            const btn = document.getElementById('camera-btn');
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                updateStatus("此环境无法调用摄像头（需 HTTPS 或 localhost）", "#f66");
+                return;
+            }
+
+            btn.disabled = true;
+            setCameraLabel("正在开启...");
+            updateStatus("正在请求摄像头权限...", "#d4af37");
+
             try {
-                const vision = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.0/wasm");
-                const handLandmarker = await HandLandmarker.createFromOptions(vision, {
-                    baseOptions: {
-                        modelAssetPath: `https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task`,
-                        delegate: "GPU"
-                    },
-                    runningMode: "VIDEO", numHands: 1
+                // 关键：getUserMedia 必须在用户点击的手势中调用，否则手机浏览器会拒绝
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
+                    audio: false
                 });
-                
-                const video = document.getElementById("input-video");
-                const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+
+                if (cameraStream) cameraStream.getTracks().forEach(t => t.stop());
+                cameraStream = stream;
+
+                const video = document.getElementById('input-video');
                 video.srcObject = stream;
-                
-                video.addEventListener("loadeddata", () => {
-                    document.getElementById('loading').style.display = 'none';
+                await video.play().catch(() => {}); // 部分浏览器仍需显式播放
+
+                document.body.classList.add('camera-on');
+                document.getElementById('loading').style.display = 'none';
+                updateStatus("摄像头已开启，正在加载手势模型...", "#d4af37");
+                setCameraLabel("关闭摄像头", true);
+
+                try {
+                    if (!handLandmarker) handLandmarker = await loadHandLandmarker();
+                    if (!predictionRunning) {
+                        predictionRunning = true;
+                        lastVideoTime = -1;
+                        requestAnimationFrame(() => predictWebcam(handLandmarker, video));
+                    }
                     updateStatus("系统就绪，请伸手", "#0f0");
-                    predictWebcam(handLandmarker, video);
-                });
+                } catch (modelError) {
+                    console.error(modelError);
+                    updateStatus("手势模型加载失败，可拖动屏幕旋转", "#f66");
+                }
             } catch (error) {
                 console.error(error);
-                document.getElementById('loading').innerText = "Camera Access Denied";
-                updateStatus("无法访问摄像头", "#f00");
+                const denied = error && (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError');
+                updateStatus(denied ? "摄像头权限被拒绝，可拖动屏幕旋转" : "摄像头开启失败，可拖动屏幕旋转", "#f66");
+                setCameraLabel("重试开启摄像头");
+            } finally {
+                btn.disabled = false;
             }
         }
+
+        function stopCamera() {
+            if (cameraStream) {
+                cameraStream.getTracks().forEach(t => t.stop());
+                cameraStream = null;
+            }
+            const video = document.getElementById('input-video');
+            video.srcObject = null;
+            predictionRunning = false;
+            isHandPresent = false;
+            document.body.classList.remove('camera-on');
+            setCameraLabel("开启摄像头");
+            updateStatus("摄像头已关闭，可拖动屏幕旋转", "#aaa");
+        }
+
+        document.getElementById('camera-btn').addEventListener('click', () => {
+            if (cameraStream) stopCamera(); else startCamera();
+        });
+
+        // 无摄像头时（或 PC 上）用鼠标 / 触摸拖动旋转
+        const dragTarget = document.getElementById('canvas-container');
+        let dragging = false;
+        let lastPointer = { x: 0, y: 0 };
+        dragTarget.addEventListener('pointerdown', e => {
+            dragging = true;
+            lastPointer.x = e.clientX; lastPointer.y = e.clientY;
+            if (dragTarget.setPointerCapture) dragTarget.setPointerCapture(e.pointerId);
+        });
+        dragTarget.addEventListener('pointermove', e => {
+            if (!dragging || currentState === STATE.ZOOM) return;
+            mainGroup.rotation.y += (e.clientX - lastPointer.x) * 0.006;
+            mainGroup.rotation.x += (e.clientY - lastPointer.y) * 0.004;
+            lastPointer.x = e.clientX; lastPointer.y = e.clientY;
+        });
+        const endDrag = () => { dragging = false; };
+        dragTarget.addEventListener('pointerup', endDrag);
+        dragTarget.addEventListener('pointercancel', endDrag);
 
         let lastVideoTime = -1;
         let lastPredictionTime = 0;
         const PREDICTION_INTERVAL = 50; // 限制手势检测频率 (ms) -> 20 FPS
 
         async function predictWebcam(handLandmarker, video) {
+            if (!predictionRunning) return;
             const now = performance.now();
             
             // 节流：如果是同一帧或者时间间隔太短，跳过检测
@@ -605,7 +778,7 @@
                 const result = handLandmarker.detectForVideo(video, now);
                 drawAndProcess(video, result);
             }
-            requestAnimationFrame(() => predictWebcam(handLandmarker, video));
+            if (predictionRunning) requestAnimationFrame(() => predictWebcam(handLandmarker, video));
         }
         
         function drawAndProcess(video, result) {
@@ -810,10 +983,11 @@
             mainGroup.add(mesh);
         }
 
-        // 启动
+        // 启动：场景先渲染，摄像头等用户点击按钮后再请求权限
         initThree();
         animate();
-        setupMediaPipe();
+        document.getElementById('loading').style.display = 'none';
+        updateStatus("点击「开启摄像头」开始手势控制", "#d4af37");
     </script>
 </body>
 </html>
